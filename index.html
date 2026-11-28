@@ -8,31 +8,39 @@
   <body>
     <div id="editor"></div>
     <script type="module">
-            import { EditorView, basicSetup } from "codemirror";
-            import { purescript } from "./src/index.ts";
+      import { EditorView, basicSetup } from "codemirror";
+      import { purescript } from "./src/index.ts";
 
-            const doc = `
-      # Booleans
+      const doc = `module Raindrops (raindrops) where
 
-      true
-      false
+import Prelude
 
-      # Integers
+type Person = { name :: String, age :: Int }
 
-      5
-      1000
+raindrops :: Int -> String
+raindrops n =
+  let
+    fn = toNoise n
+    noises = fn 3 "Pling" <> fn 5 "Plang" <> fn 7 "Plong"
+  in
+    case noises of
+      "" -> show n
+      other -> other
 
-      # Floating-point numbers
+toNoise :: Int -> Int -> String -> String
+toNoise n factor noise
+  | mod n factor == 0 = noise
+  | otherwise = ""
 
-      3.2
-      1.134123
-      `
+older :: Person -> Person
+older p = p { age = p.age + 1 }
+`;
 
-            new EditorView({
-              doc: doc,
-              extensions: [basicSetup, purescript()],
-              parent: document.querySelector("#editor"),
-            });
+      new EditorView({
+        doc: doc,
+        extensions: [basicSetup, purescript()],
+        parent: document.querySelector("#editor"),
+      });
     </script>
   </body>
 </html>

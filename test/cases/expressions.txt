@@ -1,0 +1,128 @@
+# Field access and accessor sections
+
+names = map _.name people
+first = (head people).name.first
+
+==>
+
+Module(Bind(DeclName,"=",ApplyExpression(Callee(Variable),FieldAccess(Wildcard,PropertyName),Variable)),Bind(DeclName,"=",FieldAccess(FieldAccess(ParenExpression("(",ApplyExpression(Callee(Variable),Variable),")"),PropertyName),PropertyName)))
+
+# Record literal with a pun
+
+make name = { name, age: 0 }
+
+==>
+
+Module(Bind(DeclName,Variable,"=",Record("{",FieldBind(PropertyName),",",FieldBind(PropertyName,":",Number),"}")))
+
+# Record labels that are keywords or strings
+
+labelled = { type: "x", "with space": 1 }
+
+==>
+
+Module(Bind(DeclName,"=",Record("{",FieldBind(PropertyName,":",String),",",FieldBind(String,":",Number),"}")))
+
+# Record update
+
+older p = p { age = p.age + 1 }
+nested r = r { a { b = 1 } }
+
+==>
+
+Module(Bind(DeclName,Variable,"=",RecordUpdate(Variable,RecordUpdateFields(FieldUpdate(PropertyName,"=",OperatorExpression(FieldAccess(Variable,PropertyName),Operator,Number)),"}"))),Bind(DeclName,Variable,"=",RecordUpdate(Variable,RecordUpdateFields(FieldUpdate(PropertyName,RecordUpdateFields(FieldUpdate(PropertyName,"=",Number),"}")),"}"))))
+
+# Record pattern
+
+area (Rect { w, h: height }) = w * height
+
+==>
+
+Module(Bind(DeclName,ParenExpression("(",ApplyExpression(Constructor,Record("{",FieldBind(PropertyName),",",FieldBind(PropertyName,":",Variable),"}")),")"),"=",OperatorExpression(Variable,Operator,Variable)))
+
+# Case with several values
+
+both x y = case x, y of
+  0, _ -> "zero"
+  _, _ -> "other"
+
+==>
+
+Module(Bind(DeclName,Variable,Variable,"=",CaseExpression(case,Variable,",",Variable,of,CaseAlternative(Number,",",Wildcard,"->",String),CaseAlternative(Wildcard,",",Wildcard,"->",String))))
+
+# Let and in on one line
+
+double = let z = 1 in z * 2
+
+==>
+
+Module(Bind(DeclName,"=",LetExpression(let,Bind(DeclName,"=",Number),in,OperatorExpression(Variable,Operator,Number))))
+
+# Lambda and operator sections
+
+incremented = map (\x -> x + 1) xs
+halves = map (_ / 2) xs
+
+==>
+
+Module(Bind(DeclName,"=",ApplyExpression(Callee(Variable),ParenExpression("(",LambdaExpression("\\",Variable,"->",OperatorExpression(Variable,Operator,Number)),")"),Variable)),Bind(DeclName,"=",ApplyExpression(Callee(Variable),ParenExpression("(",OperatorExpression(Wildcard,Operator,Number),")"),Variable)))
+
+# Backtick operators
+
+divides a b = b `mod` a == 0
+liftedPlus = a `lift2 (+)` b
+
+==>
+
+Module(Bind(DeclName,Variable,Variable,"=",OperatorExpression(Variable,BacktickOperator("`",Variable,"`"),Variable,Operator,Number)),Bind(DeclName,"=",OperatorExpression(Variable,BacktickOperator("`",Variable,ParenExpression("(",OperatorExpression(Operator),")"),"`"),Variable)))
+
+# Operator chain with a pipe
+
+chain = [1, 2, 3] # map (_ * 2) # filter (_ > 2)
+
+==>
+
+Module(Bind(DeclName,"=",OperatorExpression(ArrayExpression("[",Number,",",Number,",",Number,"]"),Operator,ApplyExpression(Callee(Variable),ParenExpression("(",OperatorExpression(Wildcard,Operator,Number),")")),Operator,ApplyExpression(Callee(Variable),ParenExpression("(",OperatorExpression(Wildcard,Operator,Number),")")))))
+
+# Ranges and cons
+
+ranges = 1 .. 10
+list = 1 : Nil
+
+==>
+
+Module(Bind(DeclName,"=",OperatorExpression(Number,Operator,Number)),Bind(DeclName,"=",OperatorExpression(Number,ConstructorOperator,Constructor)))
+
+# Typed hole
+
+h = show ?what
+
+==>
+
+Module(Bind(DeclName,"=",ApplyExpression(Callee(Variable),Hole("?",Variable))))
+
+# Strings, characters and numbers
+
+values = ["a\n", 'c', 1.5, 0xFF, 1e3, true]
+
+==>
+
+Module(Bind(DeclName,"=",ArrayExpression("[",String,",",Char,",",Number,",",Number,",",Number,",",Boolean(true),"]")))
+
+# Triple-quoted string
+
+raw = """
+  a "quoted" thing
+  """
+
+==>
+
+Module(Bind(DeclName,"=",String))
+
+# As pattern
+
+f all@(Just x) = all
+
+==>
+
+Module(Bind(DeclName,AsPattern(Variable,"@",ParenExpression("(",ApplyExpression(Constructor,Variable),")")),"=",Variable))

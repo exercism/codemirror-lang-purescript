@@ -2,8 +2,8 @@
 
 ![NPM Version](https://img.shields.io/npm/v/@exercism/codemirror-lang-purescript)
 
-This repo contains the grammar for the PureScript language.
-The repo comes with a tiny grammar that shows some basic grammar that you can tweak for your purposes.
+This package gives the [CodeMirror 6](https://codemirror.net/) editor a [Lezer](https://lezer.codemirror.net/) grammar for PureScript, with highlighting, folding, indentation and autocompletion.
+Exercism uses it in the in-browser editor for the PureScript track.
 
 ⚠️ To ensure that the package can be integrated on the Exercism website, don't change the packages' versions:
 
@@ -19,38 +19,65 @@ The repo comes with a tiny grammar that shows some basic grammar that you can tw
 - Yarn: `yarn add @exercism/codemirror-lang-purescript`
 - Bun: `bun add @exercism/codemirror-lang-purescript`
 
+## Usage
+
+```js
+import { EditorView, basicSetup } from "codemirror";
+import { purescript } from "@exercism/codemirror-lang-purescript";
+
+new EditorView({
+  doc: "main = log \"Hello\"",
+  extensions: [basicSetup, purescript()],
+  parent: document.body,
+});
+```
+
+## What it supports
+
+The grammar reads modules, imports and exports, functions with signatures and guards, `where`, `let`, `do`, `ado`, `case` (including several values at once), `if`, lambdas, operator sections and backtick operators.
+It also reads data types, newtypes, type synonyms, kind signatures, classes, instances and instance chains, derived instances, foreign imports and fixity declarations.
+For records, it reads literals, puns, patterns, updates, field access such as `p.name` and accessor sections such as `_.name`.
+In types, it reads rows, open records, `forall`, constraints and the Unicode spellings of `::`, `->`, `<-`, `=>` and `forall`.
+
+PureScript uses indentation to open and close blocks. The tokenizer in `src/tokens.ts` follows the indentation and tells the grammar where each block opens, where each item starts and where each block ends.
+
+Completion offers:
+
+- the keywords
+- snippets for functions, guards, `case`, `if`, `let`, `where`, `do`, lambdas, folds, data types, newtypes, records, classes, instances, imports and the module header
+- the names exported by Prelude, and the common functions, types and constructors from modules such as `Data.Array`, `Data.Maybe`, `Data.String`, `Data.Tuple`, `Data.Map` and `Effect.Console`
+- the names declared in the file that are in scope at the cursor, such as functions, types, constructors, parameters, pattern variables, and bindings from `let`, `where`, `do` and `ado`
+- record field names from the file after a dot
+
+It offers nothing inside strings and comments.
+
+## Credits
+
+The grammar and the layout tokenizer are adapted from [codemirror-lang-haskell](https://codeberg.org/reeven/codemirror-lang-haskell) by CodinCod, which is released under the MIT licence.
+
 ## Prerequisites
 
 - [Bun](https://bun.sh/)
 
-## Resources
-
-- [CodeMirror](https://codemirror.net/docs/)
-- [Lezer](https://lezer.codemirror.net/docs/guide/)
-  - [Writing a Grammar](https://lezer.codemirror.net/docs/guide/#writing-a-grammar)
-  - [Examples](https://lezer.codemirror.net/examples/)
-  - [Existing grammar files](https://github.com/search?q=org%3Alezer-parser+path%3A%2F.grammar%24%2F&type=code)
-
 ## Structure
-
-The repo's source files are defined in [TypeScript](https://www.typescriptlang.org/).
-
-The repo is structured as follows:
 
 ```text
 .
 ├── src
-│   ├── index.ts (the main plugin)
+│   ├── index.ts (the language support: highlighting, folding and indentation)
+│   ├── complete.ts (the completion sources and snippets)
 │   ├── syntax.grammar (the Lezer grammar)
-│   └── syntax.grammar.d.ts (the grammar typings)
+│   ├── tokens.ts (the layout, comment, record and name tokenizers)
+│   └── syntax.grammar*.d.ts (the grammar typings)
 ├── test
-│   ├── cases (test cases)
-│   │   └ *.txt (test case)
-│   └── grammar.test.ts (test file)
+│   ├── cases (grammar test cases)
+│   ├── grammar.test.ts (runs the grammar test cases)
+│   ├── complete.test.ts (completion tests)
+│   └── editor.test.ts (folding, indentation and highlighting tests)
 ├── index.html (dev server file)
 ├── rollup.config.js (bundling config)
-├── tsconfig.json (typescript confif)
-└── vite.config.js (vite dev server config)
+├── tsconfig.json (TypeScript config)
+└── vite.config.js (Vite dev server config)
 ```
 
 ## Setup
@@ -59,18 +86,15 @@ Run `bun install` to install all dependencies.
 
 ## Developing
 
-To help with development, run `bun run dev`.
-This will start a [Vite](https://vite.dev/) dev server (usually at http://localhost:5173/) that renders the `index.html` file.
-The `#editor` element gets populated with some sample source code of your choosing and then it will get transformed by the grammar defined in `src/syntax.grammar`.
-Any changes to the grammar will auto-refresh the dev server's rendered contents.
+Run `bun run dev` to start a [Vite](https://vite.dev/) dev server, usually at http://localhost:5173/.
+It shows `index.html`, which loads some sample PureScript into an editor that uses this package.
+The page reloads when the grammar changes.
 
 ## Testing
 
-The `test/cases` directory contains the tests files.
-Run `bun test` to run these tests.
-
-Note: test (case) files should be relatively small and focus on a single aspect of a grammar.
+Run `bun run test`. It builds the package and then runs the tests, because the grammar tests use the built parser.
+Each file in `test/cases` holds grammar test cases. Keep each case small and about one feature.
 
 ## Publishing
 
-Run `bun publish` to publish the plugin to NPM.
+Run `bun publish` to publish the package to npm.

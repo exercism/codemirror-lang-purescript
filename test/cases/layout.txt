@@ -1,0 +1,78 @@
+# Do block
+
+main = do
+  let x = 1
+      y = 2
+  log $ show (x + y)
+  r <- pure 3
+  pure unit
+
+==>
+
+Module(Bind(DeclName,"=",DoExpression(do,LetStatement(let,Bind(DeclName,"=",Number),Bind(DeclName,"=",Number)),OperatorExpression(Variable,Operator,ApplyExpression(Callee(Variable),ParenExpression("(",OperatorExpression(Variable,Operator,Variable),")"))),BindStatement(Variable,"<-",ApplyExpression(Callee(Variable),Number)),ApplyExpression(Callee(Variable),Variable))))
+
+# Ado block
+
+combined = ado
+  a <- pure 1
+  b <- pure 2
+  in a + b
+
+==>
+
+Module(Bind(DeclName,"=",AdoExpression(ado,BindStatement(Variable,"<-",ApplyExpression(Callee(Variable),Number)),BindStatement(Variable,"<-",ApplyExpression(Callee(Variable),Number)),in,OperatorExpression(Variable,Operator,Variable))))
+
+# If then else in a do block
+
+check r = do
+  if r > 2
+  then log "big"
+  else log "small"
+
+==>
+
+Module(Bind(DeclName,Variable,"=",DoExpression(do,IfExpression(if,OperatorExpression(Variable,Operator,Number),then,ApplyExpression(Callee(Variable),String),else,ApplyExpression(Callee(Variable),String)))))
+
+# Do block as the last argument
+
+main = when ready do
+  log "ready"
+
+==>
+
+Module(Bind(DeclName,"=",ApplyExpression(Callee(Variable),Variable,DoExpression(do,ApplyExpression(Callee(Variable),String)))))
+
+# Let block with in
+
+raindrops n =
+  let
+    fn = toNoise n
+  in
+    case fn 3 of
+      "" -> show n
+      other -> other
+
+==>
+
+Module(Bind(DeclName,Variable,"=",LetExpression(let,Bind(DeclName,"=",ApplyExpression(Callee(Variable),Variable)),in,CaseExpression(case,ApplyExpression(Callee(Variable),Number),of,CaseAlternative(String,"->",ApplyExpression(Callee(Variable),Variable)),CaseAlternative(Variable,"->",Variable)))))
+
+# Empty where block
+
+f = 1
+  where
+g = 2
+
+==>
+
+Module(Bind(DeclName,"=",Number,WhereBlock(where)),Bind(DeclName,"=",Number))
+
+# Comments between items
+
+-- | Documented
+f = 1 -- trailing
+{- block {- nested -} -}
+g = 2
+
+==>
+
+Module(DocComment,Bind(DeclName,"=",Number),LineComment,BlockComment,Bind(DeclName,"=",Number))

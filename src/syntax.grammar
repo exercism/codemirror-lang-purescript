@@ -1,30 +1,409 @@
-@top Program { expression* }
+// PureScript grammar for the Lezer parser system.
+//
+// The grammar and the layout tokenizer in `tokens.ts` are adapted from the
+// Haskell grammar at https://codeberg.org/reeven/codemirror-lang-haskell
+// (MIT, by CodinCod). PureScript shares Haskell's layout rule, so the same
+// approach works: the grammar asks for `blockOpen`, `blockSep` and `blockEnd`
+// where a block opens, where an item starts and where a block ends, and the
+// tokenizer decides from the indentation where those stand.
+//
+// Patterns are read as expressions. PureScript writes them with the same
+// syntax, so one set of rules covers both sides of the equals sign.
+//
+// Types have their own small grammar, so a name in a type can be highlighted
+// as a type. A type is read as a flat run of elements, because nothing that
+// reads this tree needs to know how `a -> b -> c` associates.
 
-@skip { LineComment | whitespace }
+@precedence { annotate @left }
 
-expression {
-  literal
+@top Module { ModuleHeader? block<declaration> }
+
+@skip { whitespace | LineComment | BlockComment | DocComment }
+
+// ── Blocks ────────────────────────────────────────────────────────────────────
+
+block<content> {
+  blockOpen (content (blockSep content)*)? blockEnd
 }
 
-literal {
-  BooleanLiteral |
-  IntegerLiteral |  
-  FloatingPointLiteral
+// ── The module ────────────────────────────────────────────────────────────────
+
+ModuleHeader { kw<"module"> ModuleName ExportList? kw<"where"> }
+
+ModuleName { Qualifier? conid }
+
+ExportList { "(" (exportItem ("," exportItem)*)? ","? ")" }
+
+exportItem { ModuleExport | ExportItem }
+
+ModuleExport { kw<"module"> ModuleName }
+
+ExportItem { (kw<"type"> | kw<"class"> | soft<"kind">)? name SubordinateList? }
+
+SubordinateList { "(" (subordinate ("," subordinate)*)? ")" }
+
+subordinate { Operator | name }
+
+name { Variable | Constructor | ParenOperator }
+
+// ── Declarations ──────────────────────────────────────────────────────────────
+
+declaration {
+  ImportDeclaration |
+  FixityDeclaration |
+  TypeSynonym |
+  DataDeclaration |
+  NewtypeDeclaration |
+  ClassDeclaration |
+  InstanceDeclaration |
+  InstanceChain |
+  DeriveDeclaration |
+  ForeignDeclaration |
+  TypeSignature |
+  Bind
 }
+
+ImportDeclaration {
+  kw<"import"> ModuleName soft<"hiding">? ImportList? (soft<"as"> ModuleName)?
+}
+
+ImportList { "(" (exportItem ("," exportItem)*)? ","? ")" }
+
+// `infixl 6 add as +` gives the function `add` an operator and a precedence.
+FixityDeclaration {
+  (kw<"infixl"> | kw<"infixr"> | kw<"infix">) Number kw<"type">?
+  (Variable | Constructor) soft<"as"> operator
+}
+
+TypeSynonym { kw<"type"> Type (op<"="> Type)? }
+
+DataDeclaration { kw<"data"> Type constructors? }
+
+NewtypeDeclaration { kw<"newtype"> Type constructors? }
+
+constructors { op<"="> ConstructorDeclaration (op<"|"> ConstructorDeclaration)* }
+
+ConstructorDeclaration { Type }
+
+ClassDeclaration { kw<"class"> Type FunctionalDependencies? WhereBlock? }
+
+FunctionalDependencies { op<"|"> Type ("," Type)* }
+
+// An instance may carry a name, as in `instance showPoint :: Show Point`.
+InstanceDeclaration { kw<"instance"> instanceName? Type WhereBlock? }
+
+instanceName { DeclName hasType }
+
+// An instance chain writes the instances it tries in turn after an `else`.
+InstanceChain { kw<"else"> InstanceDeclaration }
+
+DeriveDeclaration { kw<"derive"> kw<"newtype">? kw<"instance"> instanceName? Type }
+
+// `foreign import data Name :: Type` declares a type, and every other
+// `foreign import` declares a value written in JavaScript.
+ForeignDeclaration {
+  kw<"foreign"> kw<"import">
+  (kw<"data"> TypeConstructor | DeclName) hasType Type
+}
+
+TypeSignature { DeclName hasType Type }
+
+Bind { (DeclName atom* | expressionInner) rhs }
+
+rhs { equation<op<"=">> }
+
+WhereBlock { kw<"where"> block<declaration> }
+
+equation<arrow> {
+  arrow expression WhereBlock? |
+  GuardedEquation<arrow>+ WhereBlock?
+}
+
+GuardedEquation<arrow> { op<"|"> guard ("," guard)* arrow expression }
+
+guard { LetStatement | expressionInner (fromArrow expression)? }
+
+// ── Expressions ───────────────────────────────────────────────────────────────
+
+expression { Annotated | expressionInner }
+
+Annotated { expressionInner !annotate hasType Type }
+
+expressionInner { operand | OperatorExpression | blockExpression }
+
+// PureScript resolves fixity after parsing, with declarations the parser may
+// never have read, so an operator chain is a flat run of operands and
+// operators. A run that begins or ends on an operator is a section or a
+// negation, and `(+)` on its own has the same shape.
+//
+// A lambda, a `let` and an `if` reach as far to the right as they can, so they
+// stand at the end of a chain. A `do`, an `ado` and a `case` end on a block, so
+// a chain may go on after one.
+OperatorExpression { (chainOperand | delimitedBlock)? chainTail }
+
+chainTail {
+  operator
+  (openEnded | AppliedOpen | AppliedBlock chainTail? | delimitedBlock chainTail? |
+   chainOperand chainTail? | chainTail)?
+}
+
+// A `do` or a lambda may stand as the last argument of a call without a `$`.
+AppliedOpen[@name=ApplyExpression] { head atom* openEnded }
+
+AppliedBlock[@name=ApplyExpression] { head atom* delimitedBlock }
+
+operand { atom | ApplyExpression }
+
+chainOperand { atom | Application }
+
+ApplyExpression { head (atom+ blockExpression? | blockExpression) }
+
+Application[@name=ApplyExpression] { head atom+ }
+
+// The function an application calls. When it is a plain name, the name sits in
+// a `Callee` so the highlighter can colour it as a function.
+head { Callee | atomOther | AsPattern }
+
+Callee { Variable }
+
+blockExpression { openEnded | delimitedBlock }
+
+openEnded { LambdaExpression | LetExpression | IfExpression | AdoExpression }
+
+delimitedBlock { CaseExpression | DoExpression }
+
+atom { atomPlain | AsPattern }
+
+atomPlain { Variable | atomOther }
+
+atomOther {
+  Constructor |
+  wildcard |
+  Boolean |
+  Number |
+  String |
+  Char |
+  Hole |
+  ParenExpression |
+  ArrayExpression |
+  Record |
+  FieldAccess |
+  RecordUpdate
+}
+
+// `person.name` reads a field, and `_.name` is a function that reads one.
+// `tokens.ts` decides that a dot is a field access when no space stands either
+// side of it.
+FieldAccess { atomPlain fieldDot PropertyName }
+
+// `p { x = 1 }` copies a record with new values in some of its fields.
+RecordUpdate { atomPlain updateBraces }
+
+AsPattern { atomPlain op<"@"> atom }
+
+// A record literal or pattern: `{ name: "Ann", age }`.
+Record { "{" (FieldBind ("," FieldBind)*)? "}" }
+
+FieldBind { label (colon expression)? }
+
+updateBraces[@name=RecordUpdateFields] {
+  recordBrace (FieldUpdate ("," FieldUpdate)*)? "}"
+}
+
+FieldUpdate { label (op<"="> expression | updateBraces) }
+
+label { PropertyName | String }
+
+// A typed hole, `?name`, asks the compiler what type belongs there.
+Hole { holeMark Variable }
+
+ParenExpression { "(" tupleItems? ")" }
+
+tupleItems { expression ("," expression)* }
+
+ParenOperator { "(" operator ")" }
+
+ArrayExpression { "[" (expression ("," expression)*)? "]" }
+
+LambdaExpression { op<"\\"> atom+ toArrow expression }
+
+LetExpression { kw<"let"> block<declaration> kw<"in"> expression }
+
+LetStatement { kw<"let"> block<declaration> }
+
+IfExpression {
+  kw<"if"> expression blockSep? kw<"then"> expression blockSep? kw<"else"> expression
+}
+
+// A `case` may match several values at once: `case x, y of 0, _ -> ...`.
+CaseExpression {
+  kw<"case"> expression ("," expression)* kw<"of"> block<CaseAlternative>
+}
+
+CaseAlternative { expressionInner ("," expressionInner)* equation<toArrow> }
+
+DoExpression { kw<"do"> block<statement> }
+
+// `ado` combines its statements with `apply`, and the `in` says how.
+AdoExpression { kw<"ado"> block<statement> kw<"in"> expression }
+
+statement { LetStatement | BindStatement | expression }
+
+BindStatement { expression fromArrow expression }
+
+operator { Operator | ConstructorOperator | BacktickOperator }
+
+// A backtick turns a function into an operator. PureScript allows a whole
+// application there, as in `` a `lift2 (+)` b ``.
+BacktickOperator { "`" (Variable | Constructor) atom* "`" }
+
+Variable { Qualifier? varid }
+
+Constructor { Qualifier? conid }
+
+Operator { OperatorQualifier? varsym }
+
+ConstructorOperator { OperatorQualifier? consym }
+
+Boolean { kw<"true"> | kw<"false"> }
+
+// ── Types ─────────────────────────────────────────────────────────────────────
+
+Type { typeElement+ }
+
+typeElement {
+  TypeConstructor |
+  TypeVariable |
+  typeOperator |
+  forallKeyword |
+  wildcard |
+  !annotate toArrow |
+  !annotate contextArrow |
+  !annotate hasType |
+  Number |
+  String |
+  ParenType |
+  RecordType
+}
+
+typeOperator { TypeOperator | TypeConstructorOperator | BacktickOperator }
+
+// A row of labelled types, `( name :: String | r )`, is written in brackets,
+// and so is any type that needs them. The bar adds the rest of the row.
+ParenType { "(" (Type ("," Type)* rowTail? | rowTail)? ")" }
+
+RecordType { "{" (FieldDeclaration ("," FieldDeclaration)*)? rowTail? "}" }
+
+rowTail { op<"|"> Type }
+
+FieldDeclaration { label hasType Type }
+
+TypeConstructor { Qualifier? conid }
+
+TypeVariable { Qualifier? varid }
+
+TypeOperator { OperatorQualifier? varsym }
+
+TypeConstructorOperator { OperatorQualifier? consym }
+
+// ── Tokens ────────────────────────────────────────────────────────────────────
+
+// PureScript lets a file write five of its operators as Unicode symbols. Each
+// spelling becomes the same node, so the tree says `::` whichever character
+// stands in the file.
+toArrow { op<"->"> | @specialize[@name="->"]<varsym, "\u{2192}"> }
+
+fromArrow { op<"<-"> | @specialize[@name="<-"]<varsym, "\u{2190}"> }
+
+contextArrow { op<"=>"> | @specialize[@name="=>"]<varsym, "\u{21d2}"> }
+
+hasType { cop<"::"> | @specialize[@name="::"]<varsym, "\u{2237}"> }
+
+forallKeyword { kw<"forall"> | @specialize[@name=forall]<varsym, "\u{2200}"> }
+
+kw<term> { @specialize[@name={term}]<varid, term> }
+
+soft<term> { @extend[@name={term}]<varid, term> }
+
+op<term> { @specialize[@name={term}]<varsym, term> }
+
+cop<term> { @specialize[@name={term}]<consym, term> }
+
+// `:` labels a field in a record, and Data.List also defines it as an operator.
+colon { @extend[@name=":"]<consym, ":"> }
+
+wildcard { @specialize[@name=Wildcard]<varid, "_"> }
+
+holeMark { @specialize[@name="?"]<varsym, "?"> }
+
+@external tokens comments from "./tokens" {
+  LineComment,
+  BlockComment,
+  DocComment
+}
+
+@external tokens layout from "./tokens" {
+  blockOpen,
+  blockEnd,
+  blockSep
+}
+
+@external tokens fields from "./tokens" { fieldDot, PropertyName, recordBrace }
+
+@external tokens qualifiers from "./tokens" { Qualifier, OperatorQualifier }
+
+@external tokens declNames from "./tokens" { DeclName }
+
+@context trackLayout from "./tokens"
 
 @tokens {
-  whitespace { @whitespace+ }  
-  digit { @digit }
+  whitespace { $[ \t\r\n\f\u{b}]+ }
 
-  IntegerLiteral { digit+ }
+  lower { $[a-z_] | $[\u{a1}-\u{2014}] | $[\u{2460}-\u{10ffff}] }
 
-  FloatingPointLiteral { digit+ "." digit+ }
+  upper { $[A-Z] }
 
-  BooleanLiteral { "true" | "false" }
+  digit { $[0-9] }
 
-  @precedence { FloatingPointLiteral, IntegerLiteral }
+  identifierChar { lower | upper | digit | "'" }
 
-  LineComment { "//" ![\n]* }
+  varid[@export] { lower identifierChar* }
+
+  conid[@export] { upper identifierChar* }
+
+  symbol { $[!#$%&*+./<=>?@\\^|\-~] | $[\u{2190}-\u{22ff}] }
+
+  varsym[@export] { symbol (symbol | ":")* }
+
+  consym[@export] { ":" (symbol | ":")* }
+
+  decimal { digit (digit | "_")* }
+
+  Number {
+    "0" $[xX] $[0-9a-fA-F]+ |
+    decimal ("." decimal)? ($[eE] $[+\-]? decimal)?
+  }
+
+  escape { "\\" ![\n] }
+
+  // A string gap is a backslash, a run of whitespace and a backslash, and it is
+  // the one thing in an ordinary string that may cross a line.
+  gap { "\\" $[ \t\r\n]+ "\\" }
+
+  charEscape { "\\" ("'" | ![\n'] ![\n']*) }
+
+  Char { "'" (![\\'\n] | charEscape) "'" }
+
+  // A string in three quotes may cross lines and has no escapes.
+  rawString { '"""' (!["] | '"' !["] | '""' !["])* '"'* '"""' }
+
+  String[isolate] { '"' (![\\"\n] | escape | gap)* '"' | rawString }
+
+  "(" ")"[@export=closeParen]
+  "[" "]"[@export=closeBracket]
+  "{" "}"[@export=closeBrace]
+  ","[@export=comma]
+  "`"
 }
 
 @detectDelim

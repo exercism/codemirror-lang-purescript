@@ -1,0 +1,129 @@
+# Module header with exports
+
+module Main (main, Person, class Greet, type (~>), module Exports) where
+
+==>
+
+Module(ModuleHeader(module,ModuleName,ExportList("(",ExportItem(Variable),",",ExportItem(Constructor),",",ExportItem(class,Constructor),",",ExportItem(type,ParenOperator("(",Operator,")")),",",ModuleExport(module,ModuleName),")"),where))
+
+# Imports
+
+import Prelude
+import Data.Map as Map
+import Data.Array ((..), filter) as A
+import Data.Maybe (Maybe(..), fromMaybe)
+import Data.List hiding (head)
+
+==>
+
+Module(ImportDeclaration(import,ModuleName),ImportDeclaration(import,ModuleName(Qualifier),as,ModuleName),ImportDeclaration(import,ModuleName(Qualifier),ImportList("(",ExportItem(ParenOperator("(",Operator,")")),",",ExportItem(Variable),")"),as,ModuleName),ImportDeclaration(import,ModuleName(Qualifier),ImportList("(",ExportItem(Constructor,SubordinateList("(",Operator,")")),",",ExportItem(Variable),")")),ImportDeclaration(import,ModuleName(Qualifier),hiding,ImportList("(",ExportItem(Variable),")")))
+
+# Type signature and function
+
+isLeapYear :: Int -> Boolean
+isLeapYear year =
+  mod year 4 == 0 &&
+  mod year 100 /= 0 ||
+  mod year 400 == 0
+
+==>
+
+Module(TypeSignature(DeclName,"::",Type(TypeConstructor,"->",TypeConstructor)),Bind(DeclName,Variable,"=",OperatorExpression(ApplyExpression(Callee(Variable),Variable,Number),Operator,Number,Operator,ApplyExpression(Callee(Variable),Variable,Number),Operator,Number,Operator,ApplyExpression(Callee(Variable),Variable,Number),Operator,Number)))
+
+# Guards with a where block
+
+toNoise :: Int -> Int -> String -> String
+toNoise n factor noise
+  | mod n factor == 0 = noise
+  | otherwise = ""
+  where
+    unused = 1
+
+==>
+
+Module(TypeSignature(DeclName,"::",Type(TypeConstructor,"->",TypeConstructor,"->",TypeConstructor,"->",TypeConstructor)),Bind(DeclName,Variable,Variable,Variable,GuardedEquation("|",OperatorExpression(ApplyExpression(Callee(Variable),Variable,Variable),Operator,Number),"=",Variable),GuardedEquation("|",Variable,"=",String),WhereBlock(where,Bind(DeclName,"=",Number))))
+
+# Data declaration
+
+data Shape = Circle Number | Rect { w :: Number, h :: Number }
+
+==>
+
+Module(DataDeclaration(data,Type(TypeConstructor),"=",ConstructorDeclaration(Type(TypeConstructor,TypeConstructor)),"|",ConstructorDeclaration(Type(TypeConstructor,RecordType("{",FieldDeclaration(PropertyName,"::",Type(TypeConstructor)),",",FieldDeclaration(PropertyName,"::",Type(TypeConstructor)),"}")))))
+
+# Newtype and derived instances
+
+newtype Age = Age Int
+
+derive instance eqAge :: Eq Age
+derive newtype instance showAge :: Show Age
+derive instance Ord Age
+
+==>
+
+Module(NewtypeDeclaration(newtype,Type(TypeConstructor),"=",ConstructorDeclaration(Type(TypeConstructor,TypeConstructor))),DeriveDeclaration(derive,instance,DeclName,"::",Type(TypeConstructor,TypeConstructor)),DeriveDeclaration(derive,newtype,instance,DeclName,"::",Type(TypeConstructor,TypeConstructor)),DeriveDeclaration(derive,instance,Type(TypeConstructor,TypeConstructor)))
+
+# Record type synonym with an open row
+
+type Person = { name :: String, age :: Int }
+type Named r = ( name :: String | r )
+
+==>
+
+Module(TypeSynonym(type,Type(TypeConstructor),"=",Type(RecordType("{",FieldDeclaration(PropertyName,"::",Type(TypeConstructor)),",",FieldDeclaration(PropertyName,"::",Type(TypeConstructor)),"}"))),TypeSynonym(type,Type(TypeConstructor,TypeVariable),"=",Type(ParenType("(",Type(TypeVariable,"::",TypeConstructor),"|",Type(TypeVariable),")"))))
+
+# Kind signature
+
+data Proxy :: forall k. k -> Type
+data Proxy a = Proxy
+
+==>
+
+Module(DataDeclaration(data,Type(TypeConstructor,"::",forall,TypeVariable,TypeOperator,TypeVariable,"->",TypeConstructor)),DataDeclaration(data,Type(TypeConstructor,TypeVariable),"=",ConstructorDeclaration(Type(TypeConstructor))))
+
+# Class with a superclass
+
+class Show a <= Greet a where
+  greet :: a -> String
+
+==>
+
+Module(ClassDeclaration(class,Type(TypeConstructor,TypeVariable,TypeOperator,TypeConstructor,TypeVariable),WhereBlock(where,TypeSignature(DeclName,"::",Type(TypeVariable,"->",TypeConstructor)))))
+
+# Instance chain
+
+instance fooInt :: Foo Int where
+  foo _ = "int"
+else instance fooAny :: Foo a where
+  foo _ = "any"
+
+==>
+
+Module(InstanceDeclaration(instance,DeclName,"::",Type(TypeConstructor,TypeConstructor),WhereBlock(where,Bind(DeclName,Wildcard,"=",String))),InstanceChain(else,InstanceDeclaration(instance,DeclName,"::",Type(TypeConstructor,TypeVariable),WhereBlock(where,Bind(DeclName,Wildcard,"=",String)))))
+
+# Foreign imports
+
+foreign import data Ref :: Type -> Type
+foreign import now :: Effect Number
+
+==>
+
+Module(ForeignDeclaration(foreign,import,data,TypeConstructor,"::",Type(TypeConstructor,"->",TypeConstructor)),ForeignDeclaration(foreign,import,DeclName,"::",Type(TypeConstructor,TypeConstructor)))
+
+# Fixity declarations
+
+infixl 6 add as +++
+infixr 0 type Tuple as /\
+
+==>
+
+Module(FixityDeclaration(infixl,Number,Variable,as,Operator),FixityDeclaration(infixr,Number,type,Constructor,as,Operator))
+
+# Unicode syntax
+
+identity' ∷ ∀ a. a → a
+identity' x = x
+
+==>
+
+Module(TypeSignature(DeclName,"::",Type(forall,TypeVariable,TypeOperator,TypeVariable,"->",TypeVariable)),Bind(DeclName,Variable,"=",Variable))
