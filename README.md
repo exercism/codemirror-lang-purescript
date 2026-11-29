@@ -5,7 +5,7 @@
 This package gives the [CodeMirror 6](https://codemirror.net/) editor a [Lezer](https://lezer.codemirror.net/) grammar for PureScript, with highlighting, folding, indentation and autocompletion.
 Exercism uses it in the in-browser editor for the PureScript track.
 
-⚠️ To ensure that the package can be integrated on the Exercism website, don't change the packages' versions:
+⚠️ To keep the package working on the Exercism website, don't change the versions of these packages:
 
 ```json
 "@codemirror/language": "^6.10.1",
