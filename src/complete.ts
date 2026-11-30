@@ -10,6 +10,7 @@ import {
 import { syntaxTree } from "@codemirror/language";
 import { Text } from "@codemirror/state";
 import { NodeWeakMap, SyntaxNode } from "@lezer/common";
+import { onlyAtCursor } from "./typed-word";
 
 /// Snippets for the constructs people write most often in PureScript.
 export const snippets: readonly Completion[] = [
@@ -390,7 +391,7 @@ export const localCompletionSource: CompletionSource = (
   let options: Completion[] = [];
   for (let pos: SyntaxNode | null = inner; pos; pos = pos.parent)
     if (ScopeNodes.has(pos.name)) options = options.concat(getScope(context.state.doc, pos));
-  return { options, from, validFor: Identifier };
+  return { options: options.filter((o) => !onlyAtCursor(context, o.label)), from, validFor: Identifier };
 };
 
 /// Completes a field name after `record.`, from the record fields declared
